@@ -2,13 +2,13 @@ import { ArrowDown, ArrowUp, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { HOT_PLATFORMS } from '../config/defaults';
 import { probeAllInstances } from '../services/apiPool';
-import { normalizeBaseUrl } from '../services/utoolsBridge';
-import type {
-  ApiProbeResult,
-  HotPlatformId,
-  ThemeMode,
-  UserSettings,
-} from '../types/models';
+import type { HotPlatformId, ThemeMode, UserSettings } from '../types/models';
+
+interface ProbeSummary {
+  total: number;
+  okCount: number;
+  bestLatencyMs?: number;
+}
 
 const THEME_OPTIONS: Array<{ id: ThemeMode; label: string }> = [
   { id: 'system', label: '跟随系统' },
@@ -40,13 +40,8 @@ export function SettingsDrawer({
   onClearCache,
   onToast,
 }: SettingsDrawerProps) {
-  const [customUrl, setCustomUrl] = useState(settings.customApiBaseUrl);
   const [probing, setProbing] = useState(false);
-  const [probes, setProbes] = useState<ApiProbeResult[]>([]);
-
-  useEffect(() => {
-    setCustomUrl(settings.customApiBaseUrl);
-  }, [settings.customApiBaseUrl]);
+  const [probeSummary, setProbeSummary] = useState<ProbeSummary | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -59,36 +54,24 @@ export function SettingsDrawer({
 
   if (!open) return null;
 
-  const handleSaveCustomUrl = () => {
-    const raw = customUrl.trim();
-    if (!raw) {
-      onUpdateSettings({ customApiBaseUrl: '' });
-      onToast('已清除自定义地址，使用公共实例池');
-      return;
-    }
-    const clean = normalizeBaseUrl(raw);
-    if (!clean) {
-      onToast('地址无效（仅支持 HTTPS 或本地 localhost HTTP）');
-      return;
-    }
-    onUpdateSettings({ customApiBaseUrl: clean, preferredApiBaseUrl: clean });
-    onToast('已保存自定义 60s 实例');
-  };
-
   const handleProbe = async () => {
     setProbing(true);
     try {
       const results = await probeAllInstances(settings.customApiBaseUrl);
-      results.sort((a, b) => {
-        if (a.ok !== b.ok) return a.ok ? -1 : 1;
-        return a.latencyMs - b.latencyMs;
+      const okList = results
+        .filter((r) => r.ok)
+        .sort((a, b) => a.latencyMs - b.latencyMs);
+      const fastest = okList[0];
+      setProbeSummary({
+        total: results.length,
+        okCount: okList.length,
+        bestLatencyMs: fastest?.latencyMs,
       });
-      setProbes(results);
-      const fastest = results.find((r) => r.ok);
       if (fastest) {
-        onToast(`测速完成，最快：${fastest.baseUrl} (${fastest.latencyMs}ms)`);
+        onUpdateSettings({ preferredApiBaseUrl: fastest.baseUrl });
+        onToast(`连接正常，已选用最快线路（${fastest.latencyMs}ms）`);
       } else {
-        onToast('当前所有实例均超时或不可用');
+        onToast('当前数据源暂时不可用，请检查网络');
       }
     } finally {
       setProbing(false);
@@ -149,87 +132,36 @@ export function SettingsDrawer({
 
         <div className="drawer-body">
           <section className="setting-section">
-            <div className="setting-title">60s API 实例源</div>
+            <div className="setting-title">数据源测试</div>
             <p className="setting-desc">
-              热搜、金价与汇率默认使用公共实例池并自动故障转移；后续自建部署后可填在此处优先调用。
+              异常或加载较慢时，可一键检测并自动切换至最快的可用线路。
             </p>
-            <div className="row-inline">
-              <input
-                type="text"
-                value={customUrl}
-                placeholder="https://your-60s.example.com"
-                onChange={(e) => setCustomUrl(e.target.value)}
-                style={{
-                  flex: 1,
-                  height: 30,
-                  padding: '0 8px',
-                  background: 'var(--bg-subtle)',
-                  border: '1px solid var(--border)',
-                  borderRadius: 'var(--radius-sm)',
-                  outline: 'none',
-                }}
-              />
-              <button type="button" className="btn-primary" onClick={handleSaveCustomUrl}>
-                保存
-              </button>
-            </div>
-
             <div className="row-inline" style={{ justifyContent: 'space-between' }}>
-              <span className="cell-sub">
-                当前首选：{settings.preferredApiBaseUrl}
-              </span>
+              <div className="row-inline">
+                {probeSummary ? (
+                  <>
+                    <span
+                      className={`muted-dot ${probeSummary.okCount > 0 ? 'ok' : 'err'}`}
+                    />
+                    <span className="cell-sub num">
+                      {probeSummary.okCount > 0
+                        ? `连接正常 · ${probeSummary.okCount}/${probeSummary.total} 可用 · ${probeSummary.bestLatencyMs}ms`
+                        : '当前不可用，请检查网络'}
+                    </span>
+                  </>
+                ) : (
+                  <span className="cell-sub">尚未检测</span>
+                )}
+              </div>
               <button
                 type="button"
                 className="btn-secondary"
                 disabled={probing}
                 onClick={() => void handleProbe()}
               >
-                {probing ? '测速中…' : '全池测速'}
+                {probing ? '检测中…' : '立即测试'}
               </button>
             </div>
-
-            {probes.length > 0 && (
-              <div className="pool-list">
-                {probes.map((p) => {
-                  const isPreferred = settings.preferredApiBaseUrl === p.baseUrl;
-                  return (
-                    <div key={p.baseUrl} className="pool-row">
-                      <div className="row-inline" style={{ minWidth: 0 }}>
-                        <span className={`muted-dot ${p.ok ? 'ok' : 'err'}`} />
-                        <span
-                          className="cell-name"
-                          style={{ fontSize: 11.5, fontWeight: 500 }}
-                          title={p.error || p.baseUrl}
-                        >
-                          {p.baseUrl.replace(/^https?:\/\//, '')}
-                        </span>
-                      </div>
-                      <div className="row-inline" style={{ flexShrink: 0 }}>
-                        <span className="cell-sub num">
-                          {p.ok ? `${p.latencyMs}ms` : '不可用'}
-                        </span>
-                        {p.ok && !isPreferred && (
-                          <button
-                            type="button"
-                            className="btn-secondary"
-                            style={{ padding: '2px 6px', fontSize: 11 }}
-                            onClick={() => {
-                              onUpdateSettings({ preferredApiBaseUrl: p.baseUrl });
-                              onToast(`已切换到 ${p.baseUrl}`);
-                            }}
-                          >
-                            设为首选
-                          </button>
-                        )}
-                        {isPreferred && (
-                          <span className="mini-tag new">当前</span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
           </section>
 
           <section className="setting-section">

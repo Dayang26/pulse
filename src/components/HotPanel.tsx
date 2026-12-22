@@ -1,20 +1,18 @@
-import { Copy, ExternalLink, Search, X } from 'lucide-react';
+import { Copy, ExternalLink } from 'lucide-react';
 import { useMemo } from 'react';
 import { HOT_PLATFORM_MAP } from '../config/defaults';
-import type { HotItem, HotPlatformId, HotPlatformPayload } from '../types/models';
+import { formatRelativeTime } from '../services/cacheStore';
 import { copyPlainText, openExternalUrl } from '../services/utoolsBridge';
+import type { HotItem, HotPlatformId, HotPlatformPayload } from '../types/models';
 
 interface HotPanelProps {
-  enabledPlatforms: HotPlatformId[];
   activePlatform: HotPlatformId;
-  onSelectPlatform: (platform: HotPlatformId) => void;
   data: HotPlatformPayload | null;
+  savedAt: number | null;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
   filterText: string;
-  onFilterChange: (text: string) => void;
-  showInlineSearch: boolean;
   onToast: (msg: string) => void;
 }
 
@@ -26,16 +24,13 @@ function getTagClass(tag?: string): string {
 }
 
 export function HotPanel({
-  enabledPlatforms,
   activePlatform,
-  onSelectPlatform,
   data,
+  savedAt,
   loading,
   error,
   onRetry,
   filterText,
-  onFilterChange,
-  showInlineSearch,
   onToast,
 }: HotPanelProps) {
   const filteredItems = useMemo<HotItem[]>(() => {
@@ -51,6 +46,7 @@ export function HotPanel({
   }, [data, filterText]);
 
   const meta = HOT_PLATFORM_MAP[activePlatform];
+  const timeLabel = savedAt ? `更新于 ${formatRelativeTime(savedAt)}` : '';
 
   const handleOpen = (item: HotItem) => {
     if (!item.url) {
@@ -69,48 +65,6 @@ export function HotPanel({
 
   return (
     <div className="panel">
-      <div className="panel-toolbar">
-        <div className="chip-scroll" role="tablist" aria-label="热搜平台">
-          {enabledPlatforms.map((id) => {
-            const p = HOT_PLATFORM_MAP[id];
-            return (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={id === activePlatform}
-                className={`chip${id === activePlatform ? ' active' : ''}`}
-                onClick={() => onSelectPlatform(id)}
-              >
-                {p.shortName}
-              </button>
-            );
-          })}
-        </div>
-
-        {showInlineSearch && (
-          <div className="inline-search">
-            <Search size={12} />
-            <input
-              type="text"
-              placeholder={`筛选${meta.shortName}热搜`}
-              value={filterText}
-              onChange={(e) => onFilterChange(e.target.value)}
-            />
-            {filterText && (
-              <button
-                type="button"
-                className="tiny-btn"
-                aria-label="清空筛选"
-                onClick={() => onFilterChange('')}
-              >
-                <X size={11} />
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-
       {error && data && (
         <div className="banner warn">
           <span>{meta.name}刷新失败，已保留上次缓存</span>
@@ -133,7 +87,7 @@ export function HotPanel({
             {error}
           </div>
           <button type="button" className="btn-secondary" onClick={onRetry}>
-            重新尝试（自动切换实例）
+            重新加载
           </button>
         </div>
       ) : filteredItems.length === 0 ? (
@@ -141,53 +95,62 @@ export function HotPanel({
           <div>{filterText ? `没有匹配“${filterText}”的热搜` : '暂无数据'}</div>
         </div>
       ) : (
-        <div className="hot-list">
-          {filteredItems.map((item) => (
-            <div
-              key={item.id}
-              className="hot-row"
-              title={item.summary || item.title}
-              onClick={() => handleOpen(item)}
-            >
-              <span
-                className={`hot-rank num${item.rank <= 3 ? ` top-${item.rank}` : ''}`}
+        <section className="section-block">
+          <div className="section-header">
+            <span className="section-title">
+              {meta.name} · {filteredItems.length} 条
+            </span>
+            {timeLabel && <span className="section-hint num">{timeLabel}</span>}
+          </div>
+
+          <div className="hot-list">
+            {filteredItems.map((item) => (
+              <div
+                key={item.id}
+                className="hot-row"
+                title={item.summary || item.title}
+                onClick={() => handleOpen(item)}
               >
-                {item.rank}
-              </span>
+                <span
+                  className={`hot-rank num${item.rank <= 3 ? ` top-${item.rank}` : ''}`}
+                >
+                  {item.rank}
+                </span>
 
-              <div className="hot-title-wrap">
-                <span className="hot-title">{item.title}</span>
-                {item.tag && <span className={getTagClass(item.tag)}>{item.tag}</span>}
-              </div>
+                <div className="hot-title-wrap">
+                  <span className="hot-title">{item.title}</span>
+                  {item.tag && <span className={getTagClass(item.tag)}>{item.tag}</span>}
+                </div>
 
-              <div className="hot-meta">
-                {item.hotText && <span className="hot-score num">{item.hotText}</span>}
-                <div className="row-actions" onClick={(e) => e.stopPropagation()}>
-                  <button
-                    type="button"
-                    className="tiny-btn"
-                    title="复制标题与链接"
-                    aria-label="复制标题与链接"
-                    onClick={() => handleCopy(item)}
-                  >
-                    <Copy size={12} />
-                  </button>
-                  {item.url && (
+                <div className="hot-meta">
+                  {item.hotText && <span className="hot-score num">{item.hotText}</span>}
+                  <div className="row-actions" onClick={(e) => e.stopPropagation()}>
                     <button
                       type="button"
                       className="tiny-btn"
-                      title="浏览器打开"
-                      aria-label="浏览器打开"
-                      onClick={() => handleOpen(item)}
+                      title="复制标题与链接"
+                      aria-label="复制标题与链接"
+                      onClick={() => handleCopy(item)}
                     >
-                      <ExternalLink size={12} />
+                      <Copy size={12} />
                     </button>
-                  )}
+                    {item.url && (
+                      <button
+                        type="button"
+                        className="tiny-btn"
+                        title="浏览器打开"
+                        aria-label="浏览器打开"
+                        onClick={() => handleOpen(item)}
+                      >
+                        <ExternalLink size={12} />
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        </section>
       )}
     </div>
   );

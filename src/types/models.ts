@@ -1,4 +1,4 @@
-export type TabId = 'hot' | 'markets' | 'gold' | 'fx';
+export type TabId = 'hot' | 'markets' | 'fx';
 
 export type HotPlatformId =
   | 'baidu'

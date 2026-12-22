@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AddStockModal } from './components/AddStockModal';
+import { BottomDock } from './components/BottomDock';
 import { FxPanel } from './components/FxPanel';
-import { GoldPanel } from './components/GoldPanel';
+import { HeaderBar } from './components/HeaderBar';
 import { HotPanel } from './components/HotPanel';
-import { MarketsPanel } from './components/MarketsPanel';
+import { MarketsPanel, type MarketFilter } from './components/MarketsPanel';
 import { SettingsDrawer } from './components/SettingsDrawer';
-import { TopNav } from './components/TopNav';
-import { CACHE_TTL, DEFAULT_INDICES } from './config/defaults';
+import { CACHE_TTL, DEFAULT_INDICES, HOT_PLATFORM_MAP } from './config/defaults';
 import { useSwrResource } from './hooks/useSwrResource';
 import { clearAllCache, formatRelativeTime } from './services/cacheStore';
 import { fetchCryptoMarkets } from './services/cryptoAdapter';
@@ -64,12 +65,21 @@ function getSystemDark(): boolean {
   return window.utools ? window.utools.isDarkColors() : false;
 }
 
-function codeToTab(code: string): TabId {
-  if (code === 'pulse-markets') return 'markets';
-  if (code === 'pulse-gold') return 'gold';
-  if (code === 'pulse-fx') return 'fx';
-  return 'hot';
+function codeToTab(code: string): { tab: TabId; marketFilter?: MarketFilter } {
+  if (code === 'pulse-markets') return { tab: 'markets', marketFilter: 'all' };
+  if (code === 'pulse-gold') return { tab: 'markets', marketFilter: 'gold' };
+  if (code === 'pulse-fx') return { tab: 'fx' };
+  return { tab: 'hot' };
 }
+
+const MARKET_FILTERS: Array<[MarketFilter, string]> = [
+  ['all', '全部'],
+  ['A', 'A股'],
+  ['HK', '港股'],
+  ['US', '美股'],
+  ['gold', '金价'],
+  ['crypto', '加密'],
+];
 
 export function App() {
   const [settings, setSettings] = useState<UserSettings>(() => {
@@ -81,7 +91,9 @@ export function App() {
   const [activePlatform, setActivePlatform] = useState<HotPlatformId>(
     () => settings.enabledPlatforms[0] ?? 'baidu'
   );
+  const [marketFilter, setMarketFilter] = useState<MarketFilter>('all');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [addStockOpen, setAddStockOpen] = useState(false);
   const [pluginVisible, setPluginVisible] = useState(true);
   const [systemDark, setSystemDark] = useState<boolean>(() => getSystemDark());
   const [clockTick, setClockTick] = useState<number>(() => Date.now());
@@ -143,9 +155,13 @@ export function App() {
 
   useEffect(() => {
     onEnterTabCallback = (code: string) => {
-      const tab = codeToTab(code);
-      setActiveTab(tab);
+      const target = codeToTab(code);
+      setActiveTab(target.tab);
+      if (target.marketFilter) {
+        setMarketFilter(target.marketFilter);
+      }
       setSettingsOpen(false);
+      setAddStockOpen(false);
       setFilterText('');
       setClockTick(Date.now());
       setSystemDark(getSystemDark());
@@ -160,26 +176,20 @@ export function App() {
     };
   }, []);
 
-  // 根据当前 Tab 动态管理 uTools 子输入框
   useEffect(() => {
     if (!window.utools) return;
-    if (activeTab === 'fx' || settingsOpen) {
+    if (activeTab === 'fx' || settingsOpen || addStockOpen) {
       window.utools.removeSubInput();
       return;
     }
     const placeholder =
       activeTab === 'hot'
         ? '筛选当前热搜标题'
-        : activeTab === 'markets'
-          ? '筛选自选股 / 加密货币'
-          : '筛选金店 / 银行 / 品种';
+        : '筛选股票 / 金价 / 加密货币';
     window.utools.setSubInput(({ text }) => setFilterText(text), placeholder, false);
     window.utools.setSubInputValue(filterText);
-    return () => {
-      // 仅在切换时由下一轮效果重设或移除
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, settingsOpen]);
+  }, [activeTab, settingsOpen, addStockOpen]);
 
   const allSymbols = useMemo(
     () => [...DEFAULT_INDICES, ...settings.watchlist],
@@ -213,17 +223,15 @@ export function App() {
   const goldRes = useSwrResource(
     'gold_price',
     () => fetchGoldData(settings),
-    { enabled: activeTab === 'gold' }
+    { enabled: activeTab === 'markets' && pluginVisible }
   );
 
-  // 汇率在 Markets（用于 BTC CNY 折算）和 Fx Tab 都需要
   const fxRes = useSwrResource(
     'fx_cny',
     () => fetchExchangeRates(settings),
     { enabled: activeTab === 'fx' || activeTab === 'markets' }
   );
 
-  // 自选股增删后立即强制重拉行情
   const watchlistKey = settings.watchlist.map((w) => w.secid).join(',');
   const prevWatchlistRef = useRef(watchlistKey);
   const refreshStocks = stockRes.refresh;
@@ -234,53 +242,97 @@ export function App() {
     }
   }, [watchlistKey, refreshStocks]);
 
+  const handleTabChange = useCallback((tab: TabId) => {
+    setActiveTab(tab);
+    setFilterText('');
+    mainContentRef.current?.scrollTo({ top: 0 });
+  }, []);
+
   const handleRefresh = useCallback(() => {
     if (activeTab === 'hot') {
       void hotRes.refresh(true);
     } else if (activeTab === 'markets') {
       void stockRes.refresh(true);
+      void goldRes.refresh(true);
       void cryptoRes.refresh(true);
       void fxRes.refresh(false);
-    } else if (activeTab === 'gold') {
-      void goldRes.refresh(true);
     } else {
       void fxRes.refresh(true);
     }
-  }, [activeTab, hotRes, stockRes, cryptoRes, goldRes, fxRes]);
+  }, [activeTab, hotRes, stockRes, goldRes, cryptoRes, fxRes]);
 
   const isRefreshing =
     (activeTab === 'hot' && (hotRes.loading || hotRes.refreshing)) ||
     (activeTab === 'markets' &&
-      (stockRes.loading || stockRes.refreshing || cryptoRes.loading || cryptoRes.refreshing)) ||
-    (activeTab === 'gold' && (goldRes.loading || goldRes.refreshing)) ||
+      (stockRes.loading ||
+        stockRes.refreshing ||
+        goldRes.loading ||
+        goldRes.refreshing ||
+        cryptoRes.loading ||
+        cryptoRes.refreshing)) ||
     (activeTab === 'fx' && (fxRes.loading || fxRes.refreshing));
 
-  const statusText = useMemo(() => {
+  const headerLeft = useMemo(() => {
     if (activeTab === 'hot') {
-      const host = hotRes.data?.sourceUrl?.replace(/^https?:\/\//, '');
-      const t = hotRes.savedAt ? formatRelativeTime(hotRes.savedAt) : '';
-      return host ? `${host} · ${t}` : '60s 公共实例池';
+      return (
+        <div className="chip-scroll" role="tablist" aria-label="热搜平台">
+          {settings.enabledPlatforms.map((id) => {
+            const p = HOT_PLATFORM_MAP[id];
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={id === activePlatform}
+                className={`chip${id === activePlatform ? ' active' : ''}`}
+                onClick={() => setActivePlatform(id)}
+              >
+                {p.shortName}
+              </button>
+            );
+          })}
+        </div>
+      );
     }
+
     if (activeTab === 'markets') {
-      const parts: string[] = [];
-      if (stockRes.data?.[0]) parts.push(stockRes.data[0].source);
-      if (cryptoRes.data?.[0]) parts.push(cryptoRes.data[0].source);
-      const t = stockRes.savedAt ? formatRelativeTime(stockRes.savedAt) : '';
-      return `${parts.join(' / ') || '行情源'}${t ? ` · ${t}` : ''}`;
+      return (
+        <div className="chip-scroll" role="tablist" aria-label="市场筛选">
+          {MARKET_FILTERS.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={marketFilter === id}
+              className={`chip${id === 'gold' ? ' gold' : ''}${marketFilter === id ? ' active' : ''}`}
+              onClick={() => setMarketFilter(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      );
     }
-    if (activeTab === 'gold') {
-      const host = goldRes.data?.sourceUrl?.replace(/^https?:\/\//, '');
-      const t = goldRes.savedAt ? formatRelativeTime(goldRes.savedAt) : '';
-      return host ? `${host} · ${t}` : '60s 公共实例池';
-    }
-    const host = fxRes.data?.sourceUrl?.replace(/^https?:\/\//, '');
-    const t = fxRes.savedAt ? formatRelativeTime(fxRes.savedAt) : '';
-    return host ? `${host} · ${t}` : '60s / open.er-api.com';
-  }, [activeTab, hotRes.data, hotRes.savedAt, stockRes.data, stockRes.savedAt, cryptoRes.data, goldRes.data, goldRes.savedAt, fxRes.data, fxRes.savedAt]);
+
+    const fxTime = fxRes.savedAt ? `更新于 ${formatRelativeTime(fxRes.savedAt)}` : '';
+    return (
+      <div className="row-inline">
+        <span className="header-plain-title">汇率换算</span>
+        {fxTime && <span className="section-hint num">{fxTime}</span>}
+      </div>
+    );
+  }, [
+    activeTab,
+    settings.enabledPlatforms,
+    activePlatform,
+    marketFilter,
+    fxRes.savedAt,
+  ]);
 
   const handleAddStock = (sym: StockSymbol) => {
     if (settings.watchlist.some((w) => w.secid === sym.secid)) return;
     updateSettings({ watchlist: [...settings.watchlist, sym] });
+    showToast(`已添加 ${sym.name}`);
   };
 
   const handleRemoveStock = (secid: string) => {
@@ -327,69 +379,59 @@ export function App() {
 
   return (
     <div className="app-shell" data-color-scheme={settings.colorScheme}>
-      <TopNav
-        activeTab={activeTab}
-        onChangeTab={(tab) => {
-          setActiveTab(tab);
-          setFilterText('');
-        }}
-        refreshing={isRefreshing}
-        onRefresh={handleRefresh}
+      <HeaderBar
+        left={headerLeft}
+        showAddStock={activeTab === 'markets'}
+        onAddStock={() => setAddStockOpen(true)}
         resolvedTheme={resolvedTheme}
         onToggleTheme={() => {
           const next = resolvedTheme === 'dark' ? 'light' : 'dark';
           updateSettings({ themeMode: next });
           showToast(next === 'dark' ? '已切换为深色模式' : '已切换为浅色模式');
         }}
+        refreshing={isRefreshing}
+        onRefresh={handleRefresh}
         onOpenSettings={() => setSettingsOpen(true)}
-        scrollContainerRef={mainContentRef}
       />
 
       <main ref={mainContentRef} className="main-content">
         {activeTab === 'hot' && (
           <HotPanel
-            enabledPlatforms={settings.enabledPlatforms}
             activePlatform={activePlatform}
-            onSelectPlatform={setActivePlatform}
             data={hotRes.data}
+            savedAt={hotRes.savedAt}
             loading={hotRes.loading}
             error={hotRes.error}
             onRetry={() => void hotRes.refresh(true)}
             filterText={filterText}
-            onFilterChange={setFilterText}
-            showInlineSearch={!window.utools}
             onToast={showToast}
           />
         )}
 
         {activeTab === 'markets' && (
           <MarketsPanel
+            regionFilter={marketFilter}
             quotes={stockRes.data}
+            quotesSavedAt={stockRes.savedAt}
             quotesLoading={stockRes.loading}
             quotesError={stockRes.error}
             onRetryQuotes={() => void stockRes.refresh(true)}
+            gold={goldRes.data}
+            goldSavedAt={goldRes.savedAt}
+            goldLoading={goldRes.loading}
+            goldError={goldRes.error}
+            onRetryGold={() => void goldRes.refresh(true)}
+            pinnedGoldBrands={settings.pinnedGoldBrands}
+            onTogglePinGoldBrand={handleTogglePinBrand}
             cryptos={cryptoRes.data}
+            cryptosSavedAt={cryptoRes.savedAt}
             cryptosLoading={cryptoRes.loading}
             cryptosError={cryptoRes.error}
             onRetryCryptos={() => void cryptoRes.refresh(true)}
-            watchlist={settings.watchlist}
-            onAddStock={handleAddStock}
             onRemoveStock={handleRemoveStock}
             pinnedCryptoIds={settings.pinnedCryptoIds}
             onTogglePinCrypto={handleTogglePinCrypto}
-            filterText={filterText}
-            onToast={showToast}
-          />
-        )}
-
-        {activeTab === 'gold' && (
-          <GoldPanel
-            data={goldRes.data}
-            loading={goldRes.loading}
-            error={goldRes.error}
-            onRetry={() => void goldRes.refresh(true)}
-            pinnedBrands={settings.pinnedGoldBrands}
-            onTogglePinBrand={handleTogglePinBrand}
+            onOpenAddStock={() => setAddStockOpen(true)}
             filterText={filterText}
             onToast={showToast}
           />
@@ -412,14 +454,25 @@ export function App() {
         )}
       </main>
 
-      <footer className="status-bar">
-        {toast ? (
-          <span className="status-toast">{toast}</span>
-        ) : (
-          <span className="num">{statusText}</span>
-        )}
-        <span>数据仅供参考，不构成投资建议</span>
-      </footer>
+      {toast && (
+        <div className="floating-toast" role="status" aria-live="polite">
+          {toast}
+        </div>
+      )}
+
+      <BottomDock
+        activeTab={activeTab}
+        onChangeTab={handleTabChange}
+        resolvedTheme={resolvedTheme}
+        scrollContainerRef={mainContentRef}
+      />
+
+      <AddStockModal
+        open={addStockOpen}
+        watchlist={settings.watchlist}
+        onAdd={handleAddStock}
+        onClose={() => setAddStockOpen(false)}
+      />
 
       <SettingsDrawer
         open={settingsOpen}

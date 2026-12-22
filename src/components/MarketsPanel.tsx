@@ -1,31 +1,36 @@
-import { Copy, Plus, Search, Star, Trash2, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { buildStockQuoteUrl, searchStocks } from '../services/stockAdapter';
+import { Copy, Star, Trash2 } from 'lucide-react';
+import { useMemo } from 'react';
+import { formatRelativeTime } from '../services/cacheStore';
+import { buildStockQuoteUrl } from '../services/stockAdapter';
 import { copyPlainText, openExternalUrl } from '../services/utoolsBridge';
-import type {
-  CryptoItem,
-  MarketRegion,
-  QuoteItem,
-  StockSearchResult,
-  StockSymbol,
-} from '../types/models';
+import type { CryptoItem, GoldData, MarketRegion, QuoteItem } from '../types/models';
+import { GoldSection } from './GoldPanel';
 
-type MarketFilter = 'all' | 'A' | 'HK' | 'US' | 'crypto';
+export type MarketFilter = 'all' | 'A' | 'HK' | 'US' | 'gold' | 'crypto';
 
 interface MarketsPanelProps {
+  regionFilter: MarketFilter;
   quotes: QuoteItem[] | null;
+  quotesSavedAt: number | null;
   quotesLoading: boolean;
   quotesError: string | null;
   onRetryQuotes: () => void;
+  gold: GoldData | null;
+  goldSavedAt: number | null;
+  goldLoading: boolean;
+  goldError: string | null;
+  onRetryGold: () => void;
+  pinnedGoldBrands: string[];
+  onTogglePinGoldBrand: (brand: string) => void;
   cryptos: CryptoItem[] | null;
+  cryptosSavedAt: number | null;
   cryptosLoading: boolean;
   cryptosError: string | null;
   onRetryCryptos: () => void;
-  watchlist: StockSymbol[];
-  onAddStock: (sym: StockSymbol) => void;
   onRemoveStock: (secid: string) => void;
   pinnedCryptoIds: string[];
   onTogglePinCrypto: (id: string) => void;
+  onOpenAddStock: () => void;
   filterText: string;
   onToast: (msg: string) => void;
 }
@@ -62,81 +67,60 @@ function fmtSigned(val: number, suffix = ''): string {
 }
 
 export function MarketsPanel({
+  regionFilter,
   quotes,
+  quotesSavedAt,
   quotesLoading,
   quotesError,
   onRetryQuotes,
+  gold,
+  goldSavedAt,
+  goldLoading,
+  goldError,
+  onRetryGold,
+  pinnedGoldBrands,
+  onTogglePinGoldBrand,
   cryptos,
+  cryptosSavedAt,
   cryptosLoading,
   cryptosError,
   onRetryCryptos,
-  watchlist,
-  onAddStock,
   onRemoveStock,
   pinnedCryptoIds,
   onTogglePinCrypto,
+  onOpenAddStock,
   filterText,
   onToast,
 }: MarketsPanelProps) {
-  const [regionFilter, setRegionFilter] = useState<MarketFilter>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<StockSearchResult[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const q = filterText.trim().toLowerCase();
 
-  const effectiveQuery = searchQuery.trim();
+  const indices = useMemo(
+    () =>
+      (quotes ?? []).filter(
+        (item) =>
+          item.isIndex &&
+          (regionFilter === 'all' || regionFilter === item.region) &&
+          (!q ||
+            item.name.toLowerCase().includes(q) ||
+            item.code.toLowerCase().includes(q))
+      ),
+    [quotes, regionFilter, q]
+  );
 
-  useEffect(() => {
-    if (!effectiveQuery) {
-      setSearchResults([]);
-      setSearching(false);
-      return;
-    }
-    let cancelled = false;
-    setSearching(true);
-    const timer = window.setTimeout(() => {
-      searchStocks(effectiveQuery)
-        .then((res) => {
-          if (!cancelled) {
-            setSearchResults(res);
-            setDropdownOpen(true);
-          }
-        })
-        .catch(() => {
-          if (!cancelled) setSearchResults([]);
-        })
-        .finally(() => {
-          if (!cancelled) setSearching(false);
-        });
-    }, 300);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [effectiveQuery]);
-
-  const indices = useMemo(() => {
-    const q = filterText.trim().toLowerCase();
-    return (quotes ?? []).filter(
-      (item) =>
-        item.isIndex &&
-        (regionFilter === 'all' || regionFilter === item.region) &&
-        (!q || item.name.toLowerCase().includes(q) || item.code.toLowerCase().includes(q))
-    );
-  }, [quotes, regionFilter, filterText]);
-
-  const stocks = useMemo(() => {
-    const q = filterText.trim().toLowerCase();
-    return (quotes ?? []).filter(
-      (item) =>
-        !item.isIndex &&
-        (regionFilter === 'all' || regionFilter === item.region) &&
-        (!q || item.name.toLowerCase().includes(q) || item.code.toLowerCase().includes(q))
-    );
-  }, [quotes, regionFilter, filterText]);
+  const stocks = useMemo(
+    () =>
+      (quotes ?? []).filter(
+        (item) =>
+          !item.isIndex &&
+          (regionFilter === 'all' || regionFilter === item.region) &&
+          (!q ||
+            item.name.toLowerCase().includes(q) ||
+            item.code.toLowerCase().includes(q))
+      ),
+    [quotes, regionFilter, q]
+  );
 
   const sortedCryptos = useMemo(() => {
-    const q = filterText.trim().toLowerCase();
     const list = (cryptos ?? []).filter(
       (c) =>
         !q ||
@@ -150,122 +134,22 @@ export function MarketsPanel({
       if (pa !== pb) return pa - pb;
       return (a.rank ?? 999) - (b.rank ?? 999);
     });
-  }, [cryptos, pinnedCryptoIds, filterText]);
+  }, [cryptos, pinnedCryptoIds, q]);
 
-  const watchlistIds = useMemo(
-    () => new Set(watchlist.map((w) => w.secid)),
-    [watchlist]
-  );
+  const stockHint = quotes?.[0]
+    ? `${quotes[0].source}${quotesSavedAt ? ` · ${formatRelativeTime(quotesSavedAt)}` : ''}`
+    : '';
+  const cryptoHint = cryptos?.[0]
+    ? `${cryptos[0].source}${cryptosSavedAt ? ` · ${formatRelativeTime(cryptosSavedAt)}` : ''}`
+    : '';
 
-  const handleSelectSearch = (item: StockSearchResult) => {
-    onAddStock({
-      secid: item.secid,
-      tencentCode: item.tencentCode,
-      code: item.code,
-      name: item.name,
-      region: item.region,
-      isIndex: false,
-    });
-    setSearchQuery('');
-    setDropdownOpen(false);
-    onToast(`已添加 ${item.name}`);
-  };
+  const showStocks = regionFilter === 'all' || regionFilter === 'A' || regionFilter === 'HK' || regionFilter === 'US';
+  const showGold = regionFilter === 'all' || regionFilter === 'gold';
+  const showCrypto = regionFilter === 'all' || regionFilter === 'crypto';
 
   return (
-    <div className="panel" onClick={() => setDropdownOpen(false)}>
-      <div className="panel-toolbar">
-        <div className="chip-scroll" role="tablist" aria-label="市场筛选">
-          {(
-            [
-              ['all', '全部'],
-              ['A', 'A股'],
-              ['HK', '港股'],
-              ['US', '美股'],
-              ['crypto', '加密'],
-            ] as Array<[MarketFilter, string]>
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={regionFilter === id}
-              className={`chip${regionFilter === id ? ' active' : ''}`}
-              onClick={() => setRegionFilter(id)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <div className="search-dropdown-wrap" onClick={(e) => e.stopPropagation()}>
-          <div className="inline-search">
-            <Search size={12} />
-            <input
-              type="text"
-              placeholder="搜代码/名称加自选"
-              value={searchQuery}
-              onFocus={() => searchResults.length > 0 && setDropdownOpen(true)}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                className="tiny-btn"
-                aria-label="清空"
-                onClick={() => {
-                  setSearchQuery('');
-                  setSearchResults([]);
-                  setDropdownOpen(false);
-                }}
-              >
-                <X size={11} />
-              </button>
-            )}
-          </div>
-
-          {dropdownOpen && effectiveQuery && (
-            <div className="search-dropdown">
-              {searching ? (
-                <div className="cell-sub" style={{ padding: '8px' }}>
-                  搜索中…
-                </div>
-              ) : searchResults.length === 0 ? (
-                <div className="cell-sub" style={{ padding: '8px' }}>
-                  未找到匹配股票
-                </div>
-              ) : (
-                searchResults.map((res) => {
-                  const exists = watchlistIds.has(res.secid);
-                  return (
-                    <button
-                      key={res.secid}
-                      type="button"
-                      className="search-item"
-                      disabled={exists}
-                      onClick={() => handleSelectSearch(res)}
-                    >
-                      <div className="cell-primary">
-                        <span className={`region-badge ${res.region.toLowerCase()}`}>
-                          {res.marketLabel}
-                        </span>
-                        <span className="cell-name">{res.name}</span>
-                        <span className="cell-sub num">{res.code}</span>
-                      </div>
-                      {exists ? (
-                        <span className="cell-sub">已关注</span>
-                      ) : (
-                        <Plus size={13} />
-                      )}
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {regionFilter !== 'crypto' && (
+    <div className="panel">
+      {showStocks && (
         <>
           {quotesError && quotes && (
             <div className="banner warn">
@@ -276,63 +160,78 @@ export function MarketsPanel({
             </div>
           )}
 
-          <section className="section-block">
-            <div className="section-header">
-              <span className="section-title">核心指数</span>
-              <span className="section-hint">
-                {quotes?.[0] ? `源：${quotes[0].source}` : '腾讯 / 东财双源'}
-              </span>
-            </div>
+          {(indices.length > 0 || quotesLoading || (quotesError && !quotes)) && (
+            <section className="section-block">
+              <div className="section-header">
+                <span className="section-title">核心指数</span>
+                {stockHint && <span className="section-hint num">{stockHint}</span>}
+              </div>
 
-            {quotesLoading && !quotes ? (
-              <div className="skeleton-list" style={{ padding: 0 }}>
-                <div className="skeleton-row" />
-                <div className="skeleton-row" />
-              </div>
-            ) : quotesError && !quotes ? (
-              <div className="state-box" style={{ padding: '20px' }}>
-                <div>行情加载失败：{quotesError}</div>
-                <button type="button" className="btn-secondary" onClick={onRetryQuotes}>
-                  重试
-                </button>
-              </div>
-            ) : (
-              <div className="index-grid">
-                {indices.map((q) => {
-                  const t = trendClass(q.changePct);
-                  return (
-                    <div
-                      key={q.secid}
-                      className="index-card"
-                      onClick={() => openExternalUrl(buildStockQuoteUrl(q))}
-                    >
-                      <div className="index-card-top">
-                        <span className="index-name">{q.name}</span>
-                        <span className={`region-badge ${q.region.toLowerCase()}`}>
-                          {REGION_LABEL[q.region]}
-                        </span>
+              {quotesLoading && !quotes ? (
+                <div className="skeleton-list" style={{ padding: 0 }}>
+                  <div className="skeleton-row" />
+                  <div className="skeleton-row" />
+                </div>
+              ) : quotesError && !quotes ? (
+                <div className="state-box" style={{ padding: '20px' }}>
+                  <div>行情加载失败：{quotesError}</div>
+                  <button type="button" className="btn-secondary" onClick={onRetryQuotes}>
+                    重试
+                  </button>
+                </div>
+              ) : (
+                <div className="index-grid">
+                  {indices.map((item) => {
+                    const t = trendClass(item.changePct);
+                    return (
+                      <div
+                        key={item.secid}
+                        className="index-card"
+                        onClick={() => openExternalUrl(buildStockQuoteUrl(item))}
+                      >
+                        <div className="index-card-top">
+                          <span className="index-name">{item.name}</span>
+                          <span className={`region-badge ${item.region.toLowerCase()}`}>
+                            {REGION_LABEL[item.region]}
+                          </span>
+                        </div>
+                        <div className="index-price num">{fmtNum(item.price)}</div>
+                        <div className={`index-delta num val-${t}`}>
+                          {fmtSigned(item.change)} ({fmtSigned(item.changePct, '%')})
+                        </div>
                       </div>
-                      <div className="index-price num">{fmtNum(q.price)}</div>
-                      <div className={`index-delta num val-${t}`}>
-                        {fmtSigned(q.change)} ({fmtSigned(q.changePct, '%')})
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
 
           <section className="section-block">
             <div className="section-header">
               <span className="section-title">自选股 ({stocks.length})</span>
-              <span className="section-hint">右上角搜索代码或名称添加</span>
+              <button
+                type="button"
+                className="link-hint-btn"
+                onClick={onOpenAddStock}
+              >
+                + 添加自选
+              </button>
             </div>
 
             {stocks.length === 0 ? (
               <div className="data-table">
-                <div className="state-box" style={{ padding: '20px' }}>
-                  <span>暂无该市场自选股</span>
+                <div className="state-box" style={{ padding: '18px' }}>
+                  <span>
+                    {q ? `未匹配到“${filterText}”` : '暂无该市场自选股'}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={onOpenAddStock}
+                  >
+                    搜索全市场添加
+                  </button>
                 </div>
               </div>
             ) : (
@@ -342,38 +241,37 @@ export function MarketsPanel({
                   <span className="text-right">现价</span>
                   <span className="text-right">涨跌额</span>
                   <span className="text-right">涨跌幅</span>
-                  <span className="text-right">操作</span>
                 </div>
-                {stocks.map((q) => {
-                  const t = trendClass(q.changePct);
+                {stocks.map((item) => {
+                  const t = trendClass(item.changePct);
                   return (
                     <div
-                      key={q.secid}
-                      className="data-row stock-cols"
+                      key={item.secid}
+                      className="data-row stock-cols hoverable-row"
                       style={{ cursor: 'pointer' }}
-                      onClick={() => openExternalUrl(buildStockQuoteUrl(q))}
+                      onClick={() => openExternalUrl(buildStockQuoteUrl(item))}
                     >
                       <div className="cell-primary">
-                        <span className={`region-badge ${q.region.toLowerCase()}`}>
-                          {REGION_LABEL[q.region]}
+                        <span className={`region-badge ${item.region.toLowerCase()}`}>
+                          {REGION_LABEL[item.region]}
                         </span>
-                        <span className="cell-name">{q.name}</span>
-                        <span className="cell-sub num">{q.code}</span>
+                        <span className="cell-name">{item.name}</span>
+                        <span className="cell-sub num">{item.code}</span>
                       </div>
                       <span className="text-right num" style={{ fontWeight: 600 }}>
-                        {fmtNum(q.price)}
+                        {fmtNum(item.price)}
                       </span>
                       <span className={`text-right num val-${t}`}>
-                        {fmtSigned(q.change)}
+                        {fmtSigned(item.change)}
                       </span>
                       <span className="text-right">
                         <span className={`pct-pill num ${t}`}>
-                          {fmtSigned(q.changePct, '%')}
+                          {fmtSigned(item.changePct, '%')}
                         </span>
                       </span>
+
                       <div
-                        className="row-inline"
-                        style={{ justifyContent: 'flex-end' }}
+                        className="row-float-actions"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <button
@@ -384,7 +282,7 @@ export function MarketsPanel({
                           onClick={() => {
                             if (
                               copyPlainText(
-                                `${q.name}(${q.code}) ${fmtNum(q.price)} ${q.currency} (${fmtSigned(q.changePct, '%')})`
+                                `${item.name}(${item.code}) ${fmtNum(item.price)} ${item.currency} (${fmtSigned(item.changePct, '%')})`
                               )
                             ) {
                               onToast('已复制报价');
@@ -398,7 +296,7 @@ export function MarketsPanel({
                           className="tiny-btn danger"
                           title="移除自选"
                           aria-label="移除自选"
-                          onClick={() => onRemoveStock(q.secid)}
+                          onClick={() => onRemoveStock(item.secid)}
                         >
                           <Trash2 size={12} />
                         </button>
@@ -412,13 +310,25 @@ export function MarketsPanel({
         </>
       )}
 
-      {(regionFilter === 'all' || regionFilter === 'crypto') && (
+      {showGold && (
+        <GoldSection
+          data={gold}
+          savedAt={goldSavedAt}
+          loading={goldLoading}
+          error={goldError}
+          onRetry={onRetryGold}
+          pinnedBrands={pinnedGoldBrands}
+          onTogglePinBrand={onTogglePinGoldBrand}
+          filterText={filterText}
+          onToast={onToast}
+        />
+      )}
+
+      {showCrypto && (
         <section className="section-block">
           <div className="section-header">
             <span className="section-title">加密货币 (Top 15)</span>
-            <span className="section-hint">
-              {cryptos?.[0] ? `源：${cryptos[0].source}` : 'CoinGecko / OKX 双源'}
-            </span>
+            {cryptoHint && <span className="section-hint num">{cryptoHint}</span>}
           </div>
 
           {cryptosError && cryptos && (
@@ -446,20 +356,21 @@ export function MarketsPanel({
           ) : (
             <div className="data-table">
               <div className="data-row header crypto-cols">
-                <span className="text-right">#</span>
                 <span>币种</span>
                 <span className="text-right">USD</span>
                 <span className="text-right">CNY 折算</span>
                 <span className="text-right">24h</span>
-                <span className="text-right">置顶</span>
               </div>
               {sortedCryptos.map((c) => {
                 const t = trendClass(c.change24hPct);
                 const pinned = pinnedCryptoIds.includes(c.id);
                 return (
-                  <div key={c.id} className="data-row crypto-cols">
-                    <span className="text-right num cell-sub">{c.rank ?? '-'}</span>
+                  <div
+                    key={c.id}
+                    className={`data-row crypto-cols hoverable-row${pinned ? ' is-pinned' : ''}`}
+                  >
                     <div className="cell-primary">
+                      <span className="region-badge crypto">加密</span>
                       <span className="cell-name">{c.symbol}</span>
                       <span className="cell-sub">{c.name}</span>
                     </div>
@@ -478,7 +389,8 @@ export function MarketsPanel({
                         {fmtSigned(c.change24hPct, '%')}
                       </span>
                     </span>
-                    <div className="row-inline" style={{ justifyContent: 'flex-end' }}>
+
+                    <div className="row-float-actions">
                       <button
                         type="button"
                         className={`tiny-btn${pinned ? ' pinned' : ''}`}

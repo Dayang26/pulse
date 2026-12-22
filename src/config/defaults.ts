@@ -81,7 +81,7 @@ export const HOT_PLATFORMS: HotPlatformMeta[] = [
     shortName: '知乎',
     endpoint: '/v2/zhihu',
     defaultEnabled: false,
-    note: '部分公共实例可能偶发 500',
+    note: '偶发不稳定',
   },
   {
     id: 'rednote',
@@ -89,7 +89,7 @@ export const HOT_PLATFORMS: HotPlatformMeta[] = [
     shortName: '小红书',
     endpoint: '/v2/rednote',
     defaultEnabled: false,
-    note: '部分公共实例可能偶发 500',
+    note: '偶发不稳定',
   },
   {
     id: 'dongchedi',
@@ -97,7 +97,7 @@ export const HOT_PLATFORMS: HotPlatformMeta[] = [
     shortName: '懂车帝',
     endpoint: '/v2/dongchedi',
     defaultEnabled: false,
-    note: '部分公共实例可能偶发 500',
+    note: '偶发不稳定',
   },
 ];
 
@@ -156,14 +156,6 @@ export const DEFAULT_INDICES: StockSymbol[] = [
     tencentCode: 'usINX',
     code: 'SPX',
     name: '标普500',
-    region: 'US',
-    isIndex: true,
-  },
-  {
-    secid: '100.DJIA',
-    tencentCode: 'usDJI',
-    code: 'DJI',
-    name: '道琼斯',
     region: 'US',
     isIndex: true,
   },
