@@ -1,0 +1,39 @@
+{
+  "main": "index.html",
+  "logo": "logo.png",
+  "preload": "preload.js",
+  "pluginSetting": {
+    "single": true,
+    "height": 580
+  },
+  "features": [
+    {
+      "code": "pulse-home",
+      "description": "Pulse 热搜聚合与金融行情",
+      "cmds": ["Pulse"]
+    },
+    {
+      "code": "pulse-hot",
+      "description": "查看多平台实时热搜",
+      "cmds": ["实时热搜"],
+      "mainPush": true
+    },
+    {
+      "code": "pulse-markets",
+      "description": "A股、港股、美股与加密货币行情",
+      "cmds": ["行情自选"],
+      "mainPush": true
+    },
+    {
+      "code": "pulse-gold",
+      "description": "大盘金价、金店与银行金条报价",
+      "cmds": ["今日金价"],
+      "mainPush": true
+    },
+    {
+      "code": "pulse-fx",
+      "description": "常用货币日更汇率与双向换算",
+      "cmds": ["汇率换算"]
+    }
+  ]
+}
