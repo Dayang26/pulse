@@ -6,18 +6,25 @@ import type {
 } from '../types/models';
 
 /**
- * 实测可用的 60s 公共实例池（2026-12-22 实测全部返回 HTTP 200 / code 200）
+ * 实测可用的 60s 公共实例池
+ * 2026-12-25 复测：api.elysiayanyu.top 对知乎/小红书/豆瓣/贴吧/网易云均返回 200，置为首选；
  * 已剔除官方主域 60s.viki.moe（Cloudflare 质询）及失效域名 60s.7se.cn / 60s.mizhoubaobei.top
  */
 export const PUBLIC_60S_INSTANCES: string[] = [
-  'https://api.cczo.cc/60s',
   'https://api.elysiayanyu.top',
   'https://60s.okbaike.com',
   'https://60s.superjeason.qzz.io',
   'https://60s.zellon.top',
   'https://60s.crystelf.top',
+  'https://api.cczo.cc/60s',
 ];
 
+export const PLATFORMS_SCHEMA_VERSION = 2;
+
+/**
+ * 所有热搜/热点榜单默认全部开启，并按平台整体流量与大众覆盖度从高到低排序；
+ * 垂类与小众平台靠后，Hacker News 排在最后。
+ */
 export const HOT_PLATFORMS: HotPlatformMeta[] = [
   {
     id: 'baidu',
@@ -34,10 +41,10 @@ export const HOT_PLATFORMS: HotPlatformMeta[] = [
     defaultEnabled: true,
   },
   {
-    id: 'douyin',
-    name: '抖音热搜',
-    shortName: '抖音',
-    endpoint: '/v2/douyin',
+    id: 'zhihu',
+    name: '知乎热榜',
+    shortName: '知乎',
+    endpoint: '/v2/zhihu',
     defaultEnabled: true,
   },
   {
@@ -48,6 +55,20 @@ export const HOT_PLATFORMS: HotPlatformMeta[] = [
     defaultEnabled: true,
   },
   {
+    id: 'douyin',
+    name: '抖音热搜',
+    shortName: '抖音',
+    endpoint: '/v2/douyin',
+    defaultEnabled: true,
+  },
+  {
+    id: 'rednote',
+    name: '小红书热点',
+    shortName: '小红书',
+    endpoint: '/v2/rednote',
+    defaultEnabled: true,
+  },
+  {
     id: 'bili',
     name: 'B站热搜',
     shortName: 'B站',
@@ -55,9 +76,68 @@ export const HOT_PLATFORMS: HotPlatformMeta[] = [
     defaultEnabled: true,
   },
   {
+    id: 'tieba',
+    name: '百度贴吧话题榜',
+    shortName: '贴吧',
+    endpoint: '/v2/baidu/tieba',
+    defaultEnabled: true,
+  },
+  {
+    id: 'quark',
+    name: '夸克热点',
+    shortName: '夸克',
+    endpoint: '/v2/quark',
+    defaultEnabled: true,
+  },
+  {
+    id: 'ncm',
+    name: '网易云热歌榜',
+    shortName: '网易云',
+    endpoint: '/v2/ncm-rank/3778678',
+    defaultEnabled: true,
+  },
+  {
+    id: 'maoyan-realtime',
+    name: '猫眼电影实时票房',
+    shortName: '实时票房',
+    endpoint: '/v2/maoyan/realtime/movie',
+    defaultEnabled: true,
+    note: '上游偶发异常',
+  },
+  {
+    id: 'maoyan-all',
+    name: '猫眼全球票房总榜',
+    shortName: '全球票房',
+    endpoint: '/v2/maoyan/all/movie',
+    defaultEnabled: true,
+    note: '上游偶发异常',
+  },
+  {
+    id: 'douban-movie',
+    name: '豆瓣全球口碑电影榜',
+    shortName: '豆瓣电影',
+    endpoint: '/v2/douban/weekly/movie',
+    defaultEnabled: true,
+  },
+  {
+    id: 'douban-tv',
+    name: '豆瓣华语口碑剧集榜',
+    shortName: '豆瓣剧集',
+    endpoint: '/v2/douban/weekly/tv_chinese',
+    defaultEnabled: true,
+  },
+  {
+    id: 'dongchedi',
+    name: '懂车帝热搜',
+    shortName: '懂车帝',
+    endpoint: '/v2/dongchedi',
+    defaultEnabled: true,
+    note: '上游偶发异常',
+  },
+  {
     id: 'itnews',
     name: 'IT之家',
-    shortName: 'IT',
+    shortName: 'IT之家',
     endpoint: '/v2/it-news/rank',
     defaultEnabled: true,
   },
@@ -67,37 +147,6 @@ export const HOT_PLATFORMS: HotPlatformMeta[] = [
     shortName: 'HN',
     endpoint: '/v2/hacker-news/top',
     defaultEnabled: true,
-  },
-  {
-    id: 'quark',
-    name: '夸克热点',
-    shortName: '夸克',
-    endpoint: '/v2/quark',
-    defaultEnabled: false,
-  },
-  {
-    id: 'zhihu',
-    name: '知乎热榜',
-    shortName: '知乎',
-    endpoint: '/v2/zhihu',
-    defaultEnabled: false,
-    note: '偶发不稳定',
-  },
-  {
-    id: 'rednote',
-    name: '小红书热点',
-    shortName: '小红书',
-    endpoint: '/v2/rednote',
-    defaultEnabled: false,
-    note: '偶发不稳定',
-  },
-  {
-    id: 'dongchedi',
-    name: '懂车帝热搜',
-    shortName: '懂车帝',
-    endpoint: '/v2/dongchedi',
-    defaultEnabled: false,
-    note: '偶发不稳定',
   },
 ];
 
@@ -228,6 +277,7 @@ export const CACHE_TTL = {
 export const DEFAULT_SETTINGS: UserSettings = {
   customApiBaseUrl: '',
   preferredApiBaseUrl: PUBLIC_60S_INSTANCES[0],
+  platformsSchemaVersion: PLATFORMS_SCHEMA_VERSION,
   enabledPlatforms: HOT_PLATFORMS.filter((p) => p.defaultEnabled).map(
     (p) => p.id
   ),

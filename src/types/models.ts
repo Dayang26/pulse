@@ -3,15 +3,21 @@ export type TabId = 'hot' | 'markets' | 'fx';
 export type HotPlatformId =
   | 'baidu'
   | 'weibo'
-  | 'douyin'
-  | 'toutiao'
-  | 'bili'
-  | 'itnews'
-  | 'hackernews'
-  | 'quark'
   | 'zhihu'
+  | 'toutiao'
+  | 'douyin'
   | 'rednote'
-  | 'dongchedi';
+  | 'bili'
+  | 'tieba'
+  | 'quark'
+  | 'ncm'
+  | 'maoyan-realtime'
+  | 'maoyan-all'
+  | 'douban-movie'
+  | 'douban-tv'
+  | 'dongchedi'
+  | 'itnews'
+  | 'hackernews';
 
 export interface HotPlatformMeta {
   id: HotPlatformId;
@@ -174,6 +180,7 @@ export interface CacheEnvelope<T> {
 export interface UserSettings {
   customApiBaseUrl: string;
   preferredApiBaseUrl: string;
+  platformsSchemaVersion?: number;
   enabledPlatforms: HotPlatformId[];
   watchlist: StockSymbol[];
   pinnedCryptoIds: string[];

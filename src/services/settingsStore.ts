@@ -1,4 +1,8 @@
-import { DEFAULT_SETTINGS, HOT_PLATFORM_MAP } from '../config/defaults';
+import {
+  DEFAULT_SETTINGS,
+  HOT_PLATFORM_MAP,
+  PLATFORMS_SCHEMA_VERSION,
+} from '../config/defaults';
 import type {
   HotPlatformId,
   StockSymbol,
@@ -84,10 +88,23 @@ function normalizeSettings(raw: unknown): UserSettings {
       ? normalizeBaseUrl(obj.preferredApiBaseUrl)
       : DEFAULT_SETTINGS.preferredApiBaseUrl;
 
+  const schemaVersion =
+    typeof obj.platformsSchemaVersion === 'number' ? obj.platformsSchemaVersion : 0;
+  // 升级到 v2 时一次性将旧版平台子集重置为“全开 + 按流量排序”默认列表，保留其他用户偏好
+  const enabledPlatforms =
+    schemaVersion < PLATFORMS_SCHEMA_VERSION
+      ? [...DEFAULT_SETTINGS.enabledPlatforms]
+      : sanitizePlatforms(obj.enabledPlatforms);
+  const resolvedPreferred =
+    schemaVersion < PLATFORMS_SCHEMA_VERSION && !customApiBaseUrl
+      ? DEFAULT_SETTINGS.preferredApiBaseUrl
+      : preferredApiBaseUrl;
+
   return {
     customApiBaseUrl,
-    preferredApiBaseUrl,
-    enabledPlatforms: sanitizePlatforms(obj.enabledPlatforms),
+    preferredApiBaseUrl: resolvedPreferred,
+    platformsSchemaVersion: PLATFORMS_SCHEMA_VERSION,
+    enabledPlatforms,
     watchlist: sanitizeWatchlist(obj.watchlist),
     pinnedCryptoIds: sanitizeStringList(
       obj.pinnedCryptoIds,

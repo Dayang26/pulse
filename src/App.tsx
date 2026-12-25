@@ -275,7 +275,16 @@ export function App() {
   const headerLeft = useMemo(() => {
     if (activeTab === 'hot') {
       return (
-        <div className="chip-scroll" role="tablist" aria-label="热搜平台">
+        <div
+          className="chip-scroll"
+          role="tablist"
+          aria-label="热搜平台"
+          onWheel={(e) => {
+            if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+              e.currentTarget.scrollLeft += e.deltaY;
+            }
+          }}
+        >
           {settings.enabledPlatforms.map((id) => {
             const p = HOT_PLATFORM_MAP[id];
             return (

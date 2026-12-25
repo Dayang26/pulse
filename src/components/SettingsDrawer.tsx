@@ -265,9 +265,25 @@ export function SettingsDrawer({
           </section>
 
           <section className="setting-section">
-            <div className="setting-title">热搜平台与排序</div>
+            <div className="row-inline" style={{ justifyContent: 'space-between' }}>
+              <div className="setting-title">热搜平台与排序</div>
+              <button
+                type="button"
+                className="link-hint-btn"
+                onClick={() => {
+                  onUpdateSettings({
+                    enabledPlatforms: HOT_PLATFORMS.filter((p) => p.defaultEnabled).map(
+                      (p) => p.id
+                    ),
+                  });
+                  onToast('已恢复全部开启并按默认热度排序');
+                }}
+              >
+                恢复默认
+              </button>
+            </div>
             <p className="setting-desc">
-              勾选需要显示的榜单，使用箭头调整标签顺序。
+              默认全部开启并按平台流量从高到低排列，可勾选或使用箭头微调。
             </p>
             <div className="pool-list">
               {orderedPlatforms.map((p) => {
