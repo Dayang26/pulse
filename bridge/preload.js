@@ -141,9 +141,13 @@ function requestOnce(urlObj, options, redirectCount, startedAt) {
       }
     };
 
-    const req = client.request(
-      urlObj,
-      {
+    let req;
+    try {
+      const requestOptions = {
+        protocol: urlObj.protocol,
+        hostname: urlObj.hostname.replace(/^\[|\]$/g, ''),
+        port: urlObj.port ? Number(urlObj.port) : undefined,
+        path: `${urlObj.pathname || '/'}${urlObj.search || ''}`,
         method: 'GET',
         headers: {
           'User-Agent':
@@ -152,8 +156,8 @@ function requestOnce(urlObj, options, redirectCount, startedAt) {
           'Accept-Encoding': 'identity',
         },
         timeout: timeoutMs,
-      },
-      (res) => {
+      };
+      req = client.request(requestOptions, (res) => {
         const status = res.statusCode || 0;
         const location = res.headers.location;
 
@@ -164,7 +168,9 @@ function requestOnce(urlObj, options, redirectCount, startedAt) {
           redirectCount < MAX_REDIRECTS
         ) {
           res.resume();
-          const nextUrl = parseAllowedUrl(new URL(location, urlObj).toString());
+          const nextUrl = parseAllowedUrl(
+            new URL(location, urlObj.toString()).toString()
+          );
           if (!nextUrl) {
             finish({
               ok: false,
@@ -238,33 +244,42 @@ function requestOnce(urlObj, options, redirectCount, startedAt) {
             error: err && err.message ? err.message : '读取响应失败',
           });
         });
-      }
-    );
+      });
 
-    req.on('timeout', () => {
-      req.destroy();
+      req.on('timeout', () => {
+        req.destroy();
+        finish({
+          ok: false,
+          status: 0,
+          text: '',
+          url: urlObj.toString(),
+          elapsedMs: Date.now() - startedAt,
+          error: '请求超时',
+        });
+      });
+
+      req.on('error', (err) => {
+        finish({
+          ok: false,
+          status: 0,
+          text: '',
+          url: urlObj.toString(),
+          elapsedMs: Date.now() - startedAt,
+          error: err && err.message ? err.message : '网络请求失败',
+        });
+      });
+
+      req.end();
+    } catch (err) {
       finish({
         ok: false,
         status: 0,
         text: '',
         url: urlObj.toString(),
         elapsedMs: Date.now() - startedAt,
-        error: '请求超时',
+        error: err && err.message ? err.message : '发起网络请求失败',
       });
-    });
-
-    req.on('error', (err) => {
-      finish({
-        ok: false,
-        status: 0,
-        text: '',
-        url: urlObj.toString(),
-        elapsedMs: Date.now() - startedAt,
-        error: err && err.message ? err.message : '网络请求失败',
-      });
-    });
-
-    req.end();
+    }
   });
 }
 
