@@ -1,4 +1,4 @@
-export type TabId = 'hot' | 'markets' | 'fx';
+export type TabId = 'hot' | 'markets' | 'fx' | 'translate';
 
 export type HotPlatformId =
   | 'baidu'
@@ -177,6 +177,38 @@ export interface CacheEnvelope<T> {
   ttlMs: number;
 }
 
+export interface TranslateLang {
+  code: string;
+  label: string;
+  alphabet: string;
+}
+
+export interface TranslateSide {
+  text: string;
+  type: string;
+  typeDesc: string;
+  pronounce?: string;
+}
+
+export interface TranslateResult {
+  source: TranslateSide;
+  target: TranslateSide;
+  fetchedAt: number;
+}
+
+export interface TranslateHistoryItem {
+  id: string;
+  from: string;
+  to: string;
+  sourceText: string;
+  sourceType: string;
+  sourceTypeDesc: string;
+  targetText: string;
+  targetType: string;
+  targetTypeDesc: string;
+  createdAt: number;
+}
+
 export interface UserSettings {
   customApiBaseUrl: string;
   preferredApiBaseUrl: string;
@@ -189,6 +221,8 @@ export interface UserSettings {
   fxBaseAmount: string;
   fxFrom: string;
   fxTo: string;
+  translateFrom: string;
+  translateTo: string;
   colorScheme: ColorScheme;
   themeMode: ThemeMode;
   darkStartHour: number;

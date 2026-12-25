@@ -6,6 +6,7 @@ import { HeaderBar } from './components/HeaderBar';
 import { HotPanel } from './components/HotPanel';
 import { MarketsPanel, type MarketFilter } from './components/MarketsPanel';
 import { SettingsDrawer } from './components/SettingsDrawer';
+import { TranslatePanel } from './components/TranslatePanel';
 import { CACHE_TTL, DEFAULT_INDICES, HOT_PLATFORM_MAP } from './config/defaults';
 import { useSwrResource } from './hooks/useSwrResource';
 import { clearAllCache, formatRelativeTime } from './services/cacheStore';
@@ -16,6 +17,7 @@ import { fetchHotPlatform } from './services/hotAdapter';
 import { buildMainPushResults } from './services/mainPushService';
 import { loadSettings, saveSettings } from './services/settingsStore';
 import { fetchStockQuotes } from './services/stockAdapter';
+import { fetchTranslateLangs } from './services/translateAdapter';
 import type { HotPlatformId, StockSymbol, TabId, UserSettings } from './types/models';
 
 let utoolsListenersBound = false;
@@ -69,6 +71,7 @@ function codeToTab(code: string): { tab: TabId; marketFilter?: MarketFilter } {
   if (code === 'pulse-markets') return { tab: 'markets', marketFilter: 'all' };
   if (code === 'pulse-gold') return { tab: 'markets', marketFilter: 'gold' };
   if (code === 'pulse-fx') return { tab: 'fx' };
+  if (code === 'pulse-translate') return { tab: 'translate' };
   return { tab: 'hot' };
 }
 
@@ -98,6 +101,7 @@ export function App() {
   const [systemDark, setSystemDark] = useState<boolean>(() => getSystemDark());
   const [clockTick, setClockTick] = useState<number>(() => Date.now());
   const [filterText, setFilterText] = useState('');
+  const [translateRefreshSeq, setTranslateRefreshSeq] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const mainContentRef = useRef<HTMLElement | null>(null);
@@ -178,7 +182,7 @@ export function App() {
 
   useEffect(() => {
     if (!window.utools) return;
-    if (activeTab === 'fx' || settingsOpen || addStockOpen) {
+    if (activeTab === 'fx' || activeTab === 'translate' || settingsOpen || addStockOpen) {
       window.utools.removeSubInput();
       return;
     }
@@ -232,6 +236,12 @@ export function App() {
     { enabled: activeTab === 'fx' || activeTab === 'markets' }
   );
 
+  const langsRes = useSwrResource(
+    'translate_langs',
+    () => fetchTranslateLangs(settings),
+    { enabled: activeTab === 'translate' }
+  );
+
   const watchlistKey = settings.watchlist.map((w) => w.secid).join(',');
   const prevWatchlistRef = useRef(watchlistKey);
   const refreshStocks = stockRes.refresh;
@@ -256,10 +266,13 @@ export function App() {
       void goldRes.refresh(true);
       void cryptoRes.refresh(true);
       void fxRes.refresh(false);
-    } else {
+    } else if (activeTab === 'fx') {
       void fxRes.refresh(true);
+    } else {
+      void langsRes.refresh(true);
+      setTranslateRefreshSeq((n) => n + 1);
     }
-  }, [activeTab, hotRes, stockRes, goldRes, cryptoRes, fxRes]);
+  }, [activeTab, hotRes, stockRes, goldRes, cryptoRes, fxRes, langsRes]);
 
   const isRefreshing =
     (activeTab === 'hot' && (hotRes.loading || hotRes.refreshing)) ||
@@ -270,7 +283,8 @@ export function App() {
         goldRes.refreshing ||
         cryptoRes.loading ||
         cryptoRes.refreshing)) ||
-    (activeTab === 'fx' && (fxRes.loading || fxRes.refreshing));
+    (activeTab === 'fx' && (fxRes.loading || fxRes.refreshing)) ||
+    (activeTab === 'translate' && (langsRes.loading || langsRes.refreshing));
 
   const headerLeft = useMemo(() => {
     if (activeTab === 'hot') {
@@ -323,6 +337,17 @@ export function App() {
       );
     }
 
+    if (activeTab === 'translate') {
+      return (
+        <div className="row-inline">
+          <span className="header-plain-title">在线翻译</span>
+          <span className="section-hint num">
+            {langsRes.data?.length ? `支持 ${langsRes.data.length} 种语言` : '支持多语言互译'}
+          </span>
+        </div>
+      );
+    }
+
     const fxTime = fxRes.savedAt ? `更新于 ${formatRelativeTime(fxRes.savedAt)}` : '';
     return (
       <div className="row-inline">
@@ -336,6 +361,7 @@ export function App() {
     activePlatform,
     marketFilter,
     fxRes.savedAt,
+    langsRes.data?.length,
   ]);
 
   const handleAddStock = (sym: StockSymbol) => {
@@ -458,6 +484,18 @@ export function App() {
             favoriteCurrencies={settings.favoriteCurrencies}
             onChangeConverter={(patch) => updateSettings(patch)}
             onToggleFavoriteCurrency={handleToggleFavoriteCurrency}
+            onToast={showToast}
+          />
+        )}
+
+        {activeTab === 'translate' && (
+          <TranslatePanel
+            langs={langsRes.data}
+            from={settings.translateFrom}
+            to={settings.translateTo}
+            settings={settings}
+            refreshSignal={translateRefreshSeq}
+            onChangeLangs={(patch) => updateSettings(patch)}
             onToast={showToast}
           />
         )}

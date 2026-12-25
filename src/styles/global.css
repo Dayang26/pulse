@@ -151,7 +151,8 @@ body,
 
 button,
 input,
-select {
+select,
+textarea {
   font-family: inherit;
   font-size: inherit;
   color: inherit;
@@ -1012,6 +1013,142 @@ button {
 .fx-result-rate {
   font-size: 11.5px;
   color: var(--text-muted);
+}
+
+/* 在线翻译 */
+.translate-card {
+  margin: 10px 12px 0;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.translate-lang-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-subtle);
+}
+
+.translate-lang-bar select {
+  height: 30px;
+  padding: 0 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  outline: none;
+}
+
+.translate-lang-bar select:focus {
+  border-color: var(--accent);
+}
+
+.translate-panes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-height: 210px;
+}
+
+@media (max-width: 600px) {
+  .translate-panes {
+    grid-template-columns: 1fr;
+  }
+  .translate-pane.source {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+}
+
+.translate-pane {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 10px 12px;
+  gap: 8px;
+  min-width: 0;
+}
+
+.translate-pane.source {
+  border-right: 1px solid var(--border);
+}
+
+.translate-pane.target {
+  background: color-mix(in srgb, var(--bg-subtle) 38%, var(--bg-surface));
+}
+
+.translate-pane textarea {
+  flex: 1;
+  width: 100%;
+  min-height: 150px;
+  resize: none;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.translate-output {
+  flex: 1;
+  min-height: 150px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+  transition: opacity 0.14s ease;
+}
+
+.translate-output.is-updating {
+  opacity: 0.6;
+}
+
+.translate-placeholder {
+  flex: 1;
+  min-height: 150px;
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
+.translate-error {
+  flex: 1;
+  min-height: 150px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--warn);
+}
+
+.translate-pane-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.translate-history-row {
+  grid-template-columns: minmax(0, 1fr) 56px;
+}
+
+.translate-history-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.translate-history-target {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* 底部居中悬浮 iOS 26 液态玻璃 Dock */

@@ -1,6 +1,6 @@
 import { createLiquidTabs, type LiquidTabs } from 'liquid-glass-surfaces/glass';
 import 'liquid-glass-surfaces/glass.css';
-import { ArrowLeftRight, CandlestickChart, Flame } from 'lucide-react';
+import { ArrowLeftRight, CandlestickChart, Flame, Languages } from 'lucide-react';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { TabId } from '../types/models';
 
@@ -15,10 +15,11 @@ const TABS: Array<{ id: TabId; label: string; icon: typeof Flame }> = [
   { id: 'hot', label: '热搜', icon: Flame },
   { id: 'markets', label: '行情', icon: CandlestickChart },
   { id: 'fx', label: '汇率', icon: ArrowLeftRight },
+  { id: 'translate', label: '翻译', icon: Languages },
 ];
 
 const BAR_HEIGHT = 54;
-const TAB_WIDTH = 86;
+const TAB_WIDTH = 78;
 const ACCENT_HEX = '#2f7cf6';
 
 const FLAME_PATH = new Path2D(
@@ -41,16 +42,22 @@ function drawTabIcon(ctx: CanvasRenderingContext2D, index: number, size: number)
     ctx.roundRect(10.2, 5.5, 3.6, 14, 1.4);
     ctx.roundRect(15.9, 8.8, 3.6, 10.7, 1.4);
     ctx.fill();
-  } else {
+  } else if (index === 2) {
     ctx.fill(ARROW_PATHS[0]);
     ctx.fill(ARROW_PATHS[1]);
+  } else {
+    // 翻译：圆润双字形 “A/文” 符号
+    ctx.font = '700 13.5px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('文', 8.5, 9.8);
+    ctx.globalAlpha = 0.85;
+    ctx.font = '700 11.5px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.fillText('A', 16.4, 16.2);
   }
   ctx.restore();
 }
 
-/**
- * 为悬浮 Dock 生成柔和圆润的折射光斑背景（无矩形硬边与斜纹）
- */
 function paintDockBackdrop(
   canvas: HTMLCanvasElement,
   width: number,
@@ -72,46 +79,56 @@ function paintDockBackdrop(
 
   const px = Math.sin(scrollY * 0.01) * (width * 0.08);
   const py = Math.cos(scrollY * 0.008) * (height * 0.14);
-  const shift = (tabIndex - 1) * (width * 0.18);
+  const shift = (tabIndex - 1.5) * (width * 0.14);
 
   const blobs = dark
     ? [
         {
-          x: width * 0.34 + shift * 0.45 + px,
+          x: width * 0.34 + shift * 0.4 + px,
           y: height * 0.44 + py,
-          r: Math.max(width * 0.38, height * 1.15),
+          r: Math.max(width * 0.36, height * 1.15),
           color: tabIndex === 0 ? 'rgba(248, 113, 113, 0.28)' : 'rgba(59, 130, 246, 0.34)',
         },
         {
           x: width * 0.68 - shift * 0.35 - px * 0.6,
           y: height * 0.56 - py * 0.6,
-          r: Math.max(width * 0.34, height * 1.05),
-          color: tabIndex === 1 ? 'rgba(251, 191, 36, 0.26)' : 'rgba(34, 197, 94, 0.22)',
+          r: Math.max(width * 0.32, height * 1.05),
+          color:
+            tabIndex === 1
+              ? 'rgba(251, 191, 36, 0.26)'
+              : tabIndex === 3
+                ? 'rgba(139, 92, 246, 0.26)'
+                : 'rgba(34, 197, 94, 0.22)',
         },
         {
           x: width * 0.52 + px * 0.4,
           y: height * 0.2 + py * 0.5,
-          r: Math.max(width * 0.3, height * 0.9),
+          r: Math.max(width * 0.28, height * 0.9),
           color: tabIndex === 2 ? 'rgba(56, 189, 248, 0.26)' : 'rgba(148, 163, 184, 0.18)',
         },
       ]
     : [
         {
-          x: width * 0.34 + shift * 0.45 + px,
+          x: width * 0.34 + shift * 0.4 + px,
           y: height * 0.42 + py,
-          r: Math.max(width * 0.38, height * 1.2),
+          r: Math.max(width * 0.36, height * 1.2),
           color: tabIndex === 0 ? 'rgba(239, 68, 68, 0.2)' : 'rgba(37, 99, 235, 0.24)',
         },
         {
           x: width * 0.68 - shift * 0.35 - px * 0.6,
           y: height * 0.58 - py * 0.6,
-          r: Math.max(width * 0.34, height * 1.05),
-          color: tabIndex === 1 ? 'rgba(245, 158, 11, 0.24)' : 'rgba(16, 185, 129, 0.18)',
+          r: Math.max(width * 0.32, height * 1.05),
+          color:
+            tabIndex === 1
+              ? 'rgba(245, 158, 11, 0.24)'
+              : tabIndex === 3
+                ? 'rgba(124, 58, 237, 0.18)'
+                : 'rgba(16, 185, 129, 0.18)',
         },
         {
           x: width * 0.52 + px * 0.4,
           y: height * 0.15 + py * 0.5,
-          r: Math.max(width * 0.3, height * 0.9),
+          r: Math.max(width * 0.28, height * 0.9),
           color: 'rgba(255, 255, 255, 0.55)',
         },
       ];

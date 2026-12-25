@@ -130,6 +130,14 @@ function normalizeSettings(raw: unknown): UserSettings {
       typeof obj.fxTo === 'string' && obj.fxTo.length === 3
         ? obj.fxTo.toUpperCase()
         : DEFAULT_SETTINGS.fxTo,
+    translateFrom:
+      typeof obj.translateFrom === 'string' && obj.translateFrom.trim()
+        ? obj.translateFrom.trim()
+        : DEFAULT_SETTINGS.translateFrom,
+    translateTo:
+      typeof obj.translateTo === 'string' && obj.translateTo.trim()
+        ? obj.translateTo.trim()
+        : DEFAULT_SETTINGS.translateTo,
     colorScheme: obj.colorScheme === 'intl' ? 'intl' : 'cn',
     themeMode:
       typeof obj.themeMode === 'string' &&

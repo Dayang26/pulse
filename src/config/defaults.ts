@@ -272,7 +272,30 @@ export const CACHE_TTL = {
   fx: 12 * 60 * 60 * 1000,
   stocks: 30 * 1000,
   crypto: 60 * 1000,
+  translateLangs: 7 * 24 * 60 * 60 * 1000,
 } as const;
+
+export const COMMON_TRANSLATE_LANG_CODES = [
+  'zh-CHS',
+  'en',
+  'ja',
+  'ko',
+  'fr',
+  'de',
+  'es',
+  'ru',
+] as const;
+
+export const FALLBACK_TRANSLATE_LANGS = [
+  { code: 'zh-CHS', label: '中文(简体)', alphabet: 'Z' },
+  { code: 'en', label: '英文', alphabet: 'Y' },
+  { code: 'ja', label: '日文', alphabet: 'R' },
+  { code: 'ko', label: '韩文', alphabet: 'H' },
+  { code: 'fr', label: '法文', alphabet: 'F' },
+  { code: 'de', label: '德文', alphabet: 'D' },
+  { code: 'es', label: '西班牙文', alphabet: 'X' },
+  { code: 'ru', label: '俄文', alphabet: 'E' },
+];
 
 export const DEFAULT_SETTINGS: UserSettings = {
   customApiBaseUrl: '',
@@ -288,6 +311,8 @@ export const DEFAULT_SETTINGS: UserSettings = {
   fxBaseAmount: '100',
   fxFrom: 'USD',
   fxTo: 'CNY',
+  translateFrom: 'auto',
+  translateTo: 'auto',
   colorScheme: 'cn',
   themeMode: 'system',
   darkStartHour: 19,
