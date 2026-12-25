@@ -15,30 +15,30 @@
     {
       "code": "pulse-hot",
       "description": "查看多平台实时热搜",
-      "cmds": ["实时热搜"],
+      "cmds": ["热搜"],
       "mainPush": true
     },
     {
       "code": "pulse-markets",
       "description": "A股、港股、美股与加密货币行情",
-      "cmds": ["行情自选"],
+      "cmds": ["行情"],
       "mainPush": true
     },
     {
       "code": "pulse-gold",
       "description": "大盘金价、金店与银行金条报价",
-      "cmds": ["今日金价"],
+      "cmds": ["金价"],
       "mainPush": true
     },
     {
       "code": "pulse-fx",
       "description": "常用货币日更汇率与双向换算",
-      "cmds": ["汇率换算"]
+      "cmds": ["汇率"]
     },
     {
       "code": "pulse-translate",
       "description": "多语言在线即时翻译",
-      "cmds": ["在线翻译"]
+      "cmds": ["翻译"]
     }
   ]
 }
