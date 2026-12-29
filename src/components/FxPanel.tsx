@@ -1,9 +1,23 @@
-import { ArrowLeftRight, Copy, Star } from 'lucide-react';
-import { useMemo } from 'react';
+import { ArrowLeftRight, Copy, Star, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CURRENCY_NAMES } from '../config/defaults';
 import { buildRateMap, convertCurrency } from '../services/fxAdapter';
 import { copyPlainText } from '../services/utoolsBridge';
 import type { ExchangeRateData } from '../types/models';
+
+const AMOUNT_PERSIST_DELAY_MS = 300;
+
+function sanitizeAmountInput(raw: string): string | null {
+  const cleaned = raw.replace(/[\s,]/g, '');
+  if (cleaned === '') return '';
+  return /^\d*(\.\d*)?$/.test(cleaned) ? cleaned : null;
+}
+
+function isPersistableAmount(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === '.') return false;
+  return Number.isFinite(Number(trimmed));
+}
 
 interface FxPanelProps {
   data: ExchangeRateData | null;
@@ -44,6 +58,74 @@ export function FxPanel({
 }: FxPanelProps) {
   const rateMap = useMemo(() => buildRateMap(data), [data]);
 
+  const [draftAmount, setDraftAmount] = useState<string>(amount);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const saveTimerRef = useRef<number | null>(null);
+  const lastPersistedRef = useRef<string>(amount);
+  const onChangeConverterRef = useRef(onChangeConverter);
+  onChangeConverterRef.current = onChangeConverter;
+
+  // 仅当外部存储值发生真实变化（如跨设备同步）时更新草稿，避免打断本地输入
+  useEffect(() => {
+    if (amount !== lastPersistedRef.current) {
+      lastPersistedRef.current = amount;
+      setDraftAmount(amount);
+    }
+  }, [amount]);
+
+  const persistAmount = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!isPersistableAmount(trimmed) || trimmed === lastPersistedRef.current) {
+      return;
+    }
+    lastPersistedRef.current = trimmed;
+    onChangeConverterRef.current({ fxBaseAmount: trimmed });
+  };
+
+  useEffect(() => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    const trimmed = draftAmount.trim();
+    if (!isPersistableAmount(trimmed) || trimmed === lastPersistedRef.current) {
+      return;
+    }
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null;
+      persistAmount(trimmed);
+    }, AMOUNT_PERSIST_DELAY_MS);
+    return () => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+    };
+  }, [draftAmount]);
+
+  const handleAmountChange = (raw: string) => {
+    const next = sanitizeAmountInput(raw);
+    if (next === null) return;
+    setDraftAmount(next);
+  };
+
+  const handleClearAmount = () => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    setDraftAmount('');
+    inputRef.current?.focus();
+  };
+
+  const handleAmountBlur = () => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    persistAmount(draftAmount);
+  };
+
   const allCodes = useMemo(() => {
     const codes = (data?.rates ?? []).map((r) => r.currency);
     const favSet = new Set(favoriteCurrencies);
@@ -52,11 +134,12 @@ export function FxPanel({
     return [...favs, ...rest];
   }, [data, favoriteCurrencies]);
 
-  const parsedAmount = Number(amount);
-  const converted =
-    amount.trim() && Number.isFinite(parsedAmount)
-      ? convertCurrency(parsedAmount, from, to, rateMap)
-      : null;
+  const trimmedDraft = draftAmount.trim();
+  const parsedAmount =
+    trimmedDraft && trimmedDraft !== '.' ? Number(trimmedDraft) : Number.NaN;
+  const converted = Number.isFinite(parsedAmount)
+    ? convertCurrency(parsedAmount, from, to, rateMap)
+    : null;
   const unitRate = convertCurrency(1, from, to, rateMap);
 
   const nonFavorites = useMemo(
@@ -120,14 +203,32 @@ export function FxPanel({
             <div className="fx-controls">
               <div className="field">
                 <label htmlFor="fx-amount">金额</label>
-                <input
-                  id="fx-amount"
-                  className="num"
-                  type="number"
-                  step="any"
-                  value={amount}
-                  onChange={(e) => onChangeConverter({ fxBaseAmount: e.target.value })}
-                />
+                <div className="input-with-clear">
+                  <input
+                    ref={inputRef}
+                    id="fx-amount"
+                    className="num"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder="输入金额"
+                    value={draftAmount}
+                    onChange={(e) => handleAmountChange(e.target.value)}
+                    onBlur={handleAmountBlur}
+                  />
+                  {draftAmount.length > 0 && (
+                    <button
+                      type="button"
+                      className="input-clear-btn"
+                      title="清空金额"
+                      aria-label="清空金额"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={handleClearAmount}
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="field">
@@ -194,7 +295,7 @@ export function FxPanel({
                   type="button"
                   className="btn-secondary row-inline"
                   onClick={() => {
-                    const text = `${amount} ${from} = ${converted.toFixed(2)} ${to}`;
+                    const text = `${trimmedDraft} ${from} = ${converted.toFixed(2)} ${to}`;
                     if (copyPlainText(text)) onToast('已复制换算结果');
                   }}
                 >
