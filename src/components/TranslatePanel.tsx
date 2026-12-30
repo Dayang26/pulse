@@ -25,6 +25,7 @@ interface TranslatePanelProps {
   to: string;
   settings: Pick<UserSettings, 'customApiBaseUrl' | 'preferredApiBaseUrl'>;
   refreshSignal: number;
+  incomingText?: { text: string; seq: number } | null;
   onChangeLangs: (patch: { translateFrom?: string; translateTo?: string }) => void;
   onToast: (msg: string) => void;
 }
@@ -35,10 +36,11 @@ export function TranslatePanel({
   to,
   settings,
   refreshSignal,
+  incomingText,
   onChangeLangs,
   onToast,
 }: TranslatePanelProps) {
-  const [inputText, setInputText] = useState('');
+  const [inputText, setInputText] = useState(() => incomingText?.text ?? '');
   const [result, setResult] = useState<TranslateResult | null>(null);
   const [translating, setTranslating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -50,7 +52,8 @@ export function TranslatePanel({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
-  const historySkipKeyRef = useRef<string | null>(null);
+  const handledTranslateKeyRef = useRef<string>('');
+  const prevIncomingSeqRef = useRef<number>(0);
 
   const sortedLangs = useMemo(() => {
     const base = langs && langs.length > 0 ? langs : FALLBACK_TRANSLATE_LANGS;
@@ -95,23 +98,34 @@ export function TranslatePanel({
     []
   );
 
+  // 划词 / 粘贴（over 匹配指令）直达时立即填入并翻译，跳过防抖
+  useEffect(() => {
+    if (!incomingText || incomingText.seq === prevIncomingSeqRef.current) return;
+    prevIncomingSeqRef.current = incomingText.seq;
+    const clean = incomingText.text.trim();
+    if (!clean) return;
+    setInputText(clean);
+    handledTranslateKeyRef.current = `${from}|${to}|${clean}`;
+    void runTranslate(clean, from, to, true);
+  }, [incomingText, from, to, runTranslate]);
+
   // 输入防抖 500ms 自动翻译
   useEffect(() => {
     const clean = inputText.trim();
-    const currentKey = `${from}|${to}|${clean}`;
-    if (historySkipKeyRef.current !== null) {
-      const skip = historySkipKeyRef.current === currentKey;
-      historySkipKeyRef.current = null;
-      if (skip) return;
-    }
     if (!clean) {
+      handledTranslateKeyRef.current = '';
       reqSeqRef.current += 1;
       setResult(null);
       setError(null);
       setTranslating(false);
       return;
     }
+    const currentKey = `${from}|${to}|${clean}`;
+    if (handledTranslateKeyRef.current === currentKey) {
+      return;
+    }
     const timer = window.setTimeout(() => {
+      handledTranslateKeyRef.current = currentKey;
       void runTranslate(clean, from, to, true);
     }, 520);
     return () => window.clearTimeout(timer);
@@ -145,7 +159,7 @@ export function TranslatePanel({
   };
 
   const handleSelectHistory = (item: TranslateHistoryItem) => {
-    historySkipKeyRef.current = `${item.from}|${item.to}|${item.sourceText.trim()}`;
+    handledTranslateKeyRef.current = `${item.from}|${item.to}|${item.sourceText.trim()}`;
     onChangeLangs({ translateFrom: item.from, translateTo: item.to });
     setInputText(item.sourceText);
     setError(null);
@@ -236,6 +250,8 @@ export function TranslatePanel({
               onKeyDown={(e) => {
                 if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
                   e.preventDefault();
+                  const clean = inputText.trim();
+                  handledTranslateKeyRef.current = clean ? `${from}|${to}|${clean}` : '';
                   void runTranslate(inputText, from, to, true);
                 }
               }}
@@ -256,6 +272,7 @@ export function TranslatePanel({
                     title="清空原文"
                     aria-label="清空原文"
                     onClick={() => {
+                      handledTranslateKeyRef.current = '';
                       setInputText('');
                       setResult(null);
                       setError(null);

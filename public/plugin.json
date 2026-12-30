@@ -38,7 +38,15 @@
     {
       "code": "pulse-translate",
       "description": "多语言在线即时翻译",
-      "cmds": ["翻译"]
+      "cmds": [
+        "翻译",
+        {
+          "type": "over",
+          "label": "翻译文本",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      ]
     }
   ]
 }

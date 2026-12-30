@@ -19,10 +19,11 @@ import { loadSettings, saveSettings } from './services/settingsStore';
 import { fetchStockQuotes } from './services/stockAdapter';
 import { fetchTranslateLangs } from './services/translateAdapter';
 import type { HotPlatformId, StockSymbol, TabId, UserSettings } from './types/models';
+import type { PluginEnterAction } from './types/utools';
 
 let utoolsListenersBound = false;
 let latestSettingsRef: UserSettings = loadSettings();
-let onEnterTabCallback: ((code: string) => void) | null = null;
+let onEnterTabCallback: ((action: PluginEnterAction) => void) | null = null;
 let onPluginVisibilityCallback: ((visible: boolean) => void) | null = null;
 let onSettingsSyncCallback: ((next: UserSettings) => void) | null = null;
 
@@ -30,9 +31,9 @@ function ensureUtoolsListeners() {
   if (!window.utools || utoolsListenersBound) return;
   utoolsListenersBound = true;
 
-  window.utools.onPluginEnter(({ code }) => {
+  window.utools.onPluginEnter((action) => {
     onPluginVisibilityCallback?.(true);
-    onEnterTabCallback?.(code);
+    onEnterTabCallback?.(action);
   });
 
   window.utools.onPluginOut(() => {
@@ -102,6 +103,11 @@ export function App() {
   const [clockTick, setClockTick] = useState<number>(() => Date.now());
   const [filterText, setFilterText] = useState('');
   const [translateRefreshSeq, setTranslateRefreshSeq] = useState(0);
+  const [incomingTranslate, setIncomingTranslate] = useState<{
+    text: string;
+    seq: number;
+  } | null>(null);
+  const incomingTranslateSeqRef = useRef(0);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const mainContentRef = useRef<HTMLElement | null>(null);
@@ -158,11 +164,25 @@ export function App() {
   }, [settings, activePlatform]);
 
   useEffect(() => {
-    onEnterTabCallback = (code: string) => {
-      const target = codeToTab(code);
+    onEnterTabCallback = (action: PluginEnterAction) => {
+      const target = codeToTab(action.code);
       setActiveTab(target.tab);
       if (target.marketFilter) {
         setMarketFilter(target.marketFilter);
+      }
+      if (
+        action.code === 'pulse-translate' &&
+        action.type === 'over' &&
+        typeof action.payload === 'string' &&
+        action.payload.trim()
+      ) {
+        incomingTranslateSeqRef.current += 1;
+        setIncomingTranslate({
+          text: action.payload.trim(),
+          seq: incomingTranslateSeqRef.current,
+        });
+      } else {
+        setIncomingTranslate(null);
       }
       setSettingsOpen(false);
       setAddStockOpen(false);
@@ -254,6 +274,7 @@ export function App() {
 
   const handleTabChange = useCallback((tab: TabId) => {
     setActiveTab(tab);
+    setIncomingTranslate(null);
     setFilterText('');
     mainContentRef.current?.scrollTo({ top: 0 });
   }, []);
@@ -495,6 +516,7 @@ export function App() {
             to={settings.translateTo}
             settings={settings}
             refreshSignal={translateRefreshSeq}
+            incomingText={incomingTranslate}
             onChangeLangs={(patch) => updateSettings(patch)}
             onToast={showToast}
           />
